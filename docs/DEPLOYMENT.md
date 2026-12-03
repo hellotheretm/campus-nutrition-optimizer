@@ -62,6 +62,11 @@ curl -fsS -H "Authorization: Bearer $CRON_SECRET" https://your-site/api/cron/syn
 The job syncs universities whose provider allows automatic retrieval (UW–Madison when the Nutrislice sync is on), re-estimates
 foods made by an older estimator, and prunes expired rate-limit records.
 
+On any host other than Vercel (including `npm run dev` locally) the server also runs this sync itself: about 10 s
+after it starts and then every 30 minutes it checks the last successful sync, and refreshes when it is older than
+`MENU_AUTO_SYNC_HOURS` (default 6). Set `MENU_AUTO_SYNC=false` to turn this off. It runs inside the server process
+because the embedded PGlite database can only be opened by one process at a time.
+
 ## 5. Security checklist
 
 - Secrets only in server environment variables; no `NEXT_PUBLIC_` secrets exist in this app.
