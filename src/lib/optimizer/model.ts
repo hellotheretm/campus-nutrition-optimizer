@@ -36,7 +36,7 @@ import type { Confidence, NutrientEstimates } from "@/lib/nutrition/estimator";
 import { NUTRIENTS, type NutrientId } from "@/lib/nutrition/nutrients";
 import { LpModel, solveModel } from "@/lib/solver/lp";
 import { computeCoverage, conservativeValue, dayLines, energyTotal, explainItems, pessimisticValue, upperValue } from "./coverage";
-import { similarGroups } from "./similar";
+import { foodFamily, similarGroups } from "./similar";
 import { allotMealCalories, nutrientName, type MacroSpec, type Targets } from "./targets";
 import {
   MACRO_IDS,
@@ -474,6 +474,30 @@ export async function optimize(req: PlanRequest, meals: MealCandidates[], target
     li++;
   }
 
+  // No repeats (opt-in): a food, or another version of it, appears in at most one meal of the day.
+  // Families come from item names (see similar.ts); a name with no family falls back to the dish itself.
+  if (req.noRepeats) {
+    const byFamily = new Map<string, VarRef[]>();
+    for (const r of refs) {
+      const k = foodFamily(r.c.name) ?? `dish:${r.c.lineageKey}`;
+      byFamily.set(k, [...(byFamily.get(k) ?? []), r]);
+    }
+    let fi = 0;
+    for (const list of byFamily.values()) {
+      const mealIdx = [...new Set(list.map((r) => r.mealIndex))];
+      if (mealIdx.length < 2) continue;
+      // Locked items the user chose themselves still stand, even if they repeat a family.
+      const lockedMeals = new Set(list.filter((r) => r.locked !== null).map((r) => r.mealIndex)).size;
+      const used = mealIdx.map((mi) => {
+        const u = model.addVar(`fam_${fi}_${mi}`, { type: "binary" });
+        for (const [k, r] of list.filter((x) => x.mealIndex === mi).entries()) model.addConstraint(`famu_${fi}_${mi}_${k}`, [[r.y, 1], [u, -1]], "<=", 0);
+        return u;
+      });
+      model.addConstraint(`norep_${fi}`, used.map((u) => [u, 1] as [string, number]), "<=", Math.max(1, lockedMeals));
+      fi++;
+    }
+  }
+
   // "Show me something different": exclude plans already shown and exact repeats of regenerated meals.
   const refsByKey = new Map<string, VarRef[]>();
   for (const r of refs) {
@@ -671,7 +695,7 @@ export async function optimize(req: PlanRequest, meals: MealCandidates[], target
       constraints: model.numConstraints,
       solveMs: Math.round(solved.timeMs),
       objective: solved.objective,
-      notes: modelNotes(strategy),
+      notes: modelNotes(strategy, req.noRepeats),
     },
     signature,
     generatedAt: new Date().toISOString(),
@@ -780,7 +804,7 @@ export function summarizePlan(meals: PlanMeal[], coverage: CoverageRow[]): strin
 }
 
 /** The modelling choices behind every plan, shown in the "How this plan was built" panel. */
-export function modelNotes(strategy: PlanRequest["strategy"]): string[] {
+export function modelNotes(strategy: PlanRequest["strategy"], noRepeats = false): string[] {
   return [
     `Strategy: ${STRATEGIES[strategy].label}. ${STRATEGIES[strategy].description}`,
     "Servings are whole or half portions, up to your per-item maximum; each meal comes from one dining location.",
@@ -788,6 +812,9 @@ export function modelNotes(strategy: PlanRequest["strategy"]): string[] {
     "Estimates are counted conservatively: medium-confidence values 15% and low-confidence values 35% of the way toward their low end (toward the high end for limits).",
     "A second serving of the same dish carries a small penalty, so plans favor variety and realistic portions.",
     "Two versions of the same food in one meal (two milks, pasta and whole grain pasta) are avoided unless nothing else fits; similarity is guessed from item names.",
+    ...(noRepeats
+      ? ["No repeats: each food, or another version of it (skim and chocolate milk), appears in only one meal of the day, apart from items you locked."]
+      : []),
     "Upper intake levels use the high end of each estimate and are never exceeded unless no plan can avoid it.",
     "Unknown values are never treated as zero in totals; in planning they simply aren't counted toward goals.",
   ];

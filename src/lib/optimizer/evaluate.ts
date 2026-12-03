@@ -171,7 +171,7 @@ export async function evaluatePlan(
       objective: edited ? null : (stats?.objective ?? null),
       notes: [
         ...(edited ? ["You edited this plan after it was generated. Totals were recalculated from the stored menu data."] : []),
-        ...modelNotes(req.strategy),
+        ...modelNotes(req.strategy, req.noRepeats),
       ],
     },
     signature: planSignature(meals),

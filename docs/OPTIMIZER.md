@@ -83,6 +83,10 @@ Per meal: between 1 and the maximum number of items, and a cap on total servings
   nutrients 20% short), so plans avoid them unless nothing else fits the targets. The grouping (`similar.ts`) is a name
   heuristic: it takes the main noun (or a leading staple, as in "Pasta Primavera"), folds plurals and a few synonyms
   (penne → pasta, toast → bread, tots → potato), and only ever adds a soft penalty, so a wrong guess never blocks a plan.
+- **No repeats (opt-in):** with "Don't repeat foods during the day" on, each food group (the same families, or the dish
+  itself when a name has no family) may appear in only one meal of the day. This is a hard constraint: a binary per meal
+  and group marks whether the meal uses the group, and at most one may be set (more only where the user locked items
+  of that group into several meals).
 - **Items per meal:** 2–15, or no limit (the cap is then the candidate list itself, at most 45 items per meal).
 
 ### Editing constraints

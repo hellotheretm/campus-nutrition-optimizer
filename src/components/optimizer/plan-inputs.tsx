@@ -128,6 +128,7 @@ export function PlanInputs({
     filterCount ? `${filterCount} food filter${filterCount === 1 ? "" : "s"}` : "no food filters",
     prefs.preferred.length ? `${prefs.preferred.length} favorite${prefs.preferred.length === 1 ? "" : "s"}` : null,
     inputs.maxItemsPerMeal >= MAX_ITEMS_NO_LIMIT ? "no item limit per meal" : `up to ${inputs.maxItemsPerMeal} items per meal`,
+    inputs.noRepeats ? "no repeats" : null,
     inputs.focus.length ? `extra weight on ${inputs.focus.length}` : null,
   ]
     .filter(Boolean)
@@ -446,7 +447,7 @@ export function PlanInputs({
             </div>
           </Group>
 
-          <Group title="Meal size">
+          <Group title="Meal size and variety">
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="grid gap-1.5">
                 <Label htmlFor="max-items">Items per meal, at most</Label>
@@ -479,6 +480,12 @@ export function PlanInputs({
                   </SelectContent>
                 </Select>
               </div>
+            </div>
+            <div className="grid gap-1">
+              <SwitchInline id="opt-no-repeats" label="Don't repeat foods during the day" checked={inputs.noRepeats} onChange={(v) => set("noRepeats", v)} />
+              <p className="text-xs text-muted-foreground">
+                Each food, or another version of it, shows up in only one meal: no skim milk at lunch and chocolate milk at dinner. Items you lock still stay.
+              </p>
             </div>
           </Group>
           <div className="flex flex-wrap items-center gap-3 border-t border-foreground/[0.07] pt-4">

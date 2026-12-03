@@ -174,6 +174,7 @@ export function OptimizerApp({
       preferences: inputs.preferences,
       maxItemsPerMeal: inputs.maxItemsPerMeal,
       maxServingsPerItem: inputs.maxServingsPerItem,
+      noRepeats: inputs.noRepeats,
       locks,
     };
   }
@@ -419,6 +420,7 @@ export function OptimizerApp({
       <p className="sr-only" role="status" aria-live="polite">
         {announcement}
       </p>
+      <Intro signedIn={signedIn} />
       <PlanInputs
         inputs={inputs}
         setInputs={setInputs}
@@ -444,7 +446,7 @@ export function OptimizerApp({
             <Loader2 className="size-4 animate-spin" aria-hidden="true" /> Building your plan from {formatDate(date, "long")}&apos;s menus…
           </Panel>
         ) : (
-          <Intro signedIn={signedIn} />
+          <Panel className="text-sm text-muted-foreground">Your plan will appear here once you generate it.</Panel>
         )
       ) : (
         <section aria-labelledby="plan-heading" className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_22rem] xl:items-start">
@@ -611,7 +613,12 @@ export function OptimizerApp({
             ))}
           </div>
 
-          <aside className="grid gap-4 xl:sticky xl:top-6" aria-label="Plan totals and method">
+          {/* On wide screens the totals scroll on their own, beside the meals. */}
+          <aside
+            className="grid gap-4 xl:sticky xl:top-6 xl:max-h-[calc(100dvh-3rem)] xl:overflow-y-auto xl:overscroll-contain xl:rounded-3xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            aria-label="Plan totals and method"
+            tabIndex={0}
+          >
             <PlanTotals meals={working.meals} result={working.result} showCalories={showCalories} showPercentages={showPercentages} />
             <ModelPanel result={working.result} edited={working.edited} />
           </aside>
@@ -667,7 +674,7 @@ function Intro({ signedIn }: { signedIn: boolean }) {
     <Panel aria-labelledby="intro-heading" className="grid gap-5">
       <div>
         <h2 id="intro-heading" className="font-semibold">
-          Your plan will appear here
+          How the meal optimizer works
         </h2>
         <p className="text-sm text-muted-foreground">
           Suggestions built only from published menus. They&apos;re ideas for balanced eating, not medical advice.

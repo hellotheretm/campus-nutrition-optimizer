@@ -105,6 +105,8 @@ export interface Inputs {
   preferences: DietFilterInput;
   maxItemsPerMeal: number;
   maxServingsPerItem: number;
+  /** Never repeat a food (or a version of it) in more than one meal of the day. */
+  noRepeats: boolean;
   focus: NutrientId[];
 }
 
@@ -166,6 +168,7 @@ export function inputsFromRequest(req: PlanRequest, availability: PeriodAvailabi
     preferences: req.preferences,
     maxItemsPerMeal: req.maxItemsPerMeal,
     maxServingsPerItem: req.maxServingsPerItem,
+    noRepeats: req.noRepeats ?? false,
     focus: req.focus as NutrientId[],
   };
 }
@@ -286,6 +289,7 @@ const storedSchema = z
     preferences: dietaryPreferencesSchema,
     maxItemsPerMeal: z.number().int().min(1).max(MAX_ITEMS_NO_LIMIT),
     maxServingsPerItem: z.number().min(1).max(3),
+    noRepeats: z.boolean(),
     focus: z.array(z.string().max(40)).max(8),
     meals: z
       .array(
@@ -370,6 +374,7 @@ export function initialInputs(defaults: OptimizerDefaults, availability: PeriodA
     preferences: defaults.preferences,
     maxItemsPerMeal: 4,
     maxServingsPerItem: 2,
+    noRepeats: false,
     focus: [],
   };
 }

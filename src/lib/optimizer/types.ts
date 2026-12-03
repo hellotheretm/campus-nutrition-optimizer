@@ -271,6 +271,8 @@ export const planRequestSchema = z.object({
   }),
   maxItemsPerMeal: z.number().int().min(1).max(MAX_ITEMS_NO_LIMIT).default(4),
   maxServingsPerItem: z.number().min(1).max(3).default(2),
+  /** Never plan the same food twice in a day, nor two versions of it (skim milk at lunch, chocolate milk at dinner). */
+  noRepeats: z.boolean().default(false),
   locks: z
     .array(z.object({ ...mealRef, foodId: z.string().min(1).max(100), servings: z.number().min(0.5).max(6) }).refine(hasMeal, "meal is required").transform(toMeal))
     .max(80)
