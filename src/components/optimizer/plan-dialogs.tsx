@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Loader2, Minus, Plus } from "lucide-react";
+import { ArrowRight, CalendarX2, Loader2, Minus, Plus, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -409,6 +409,71 @@ export function SaveDialog({
             </Button>
           </DialogFooter>
         </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Asks how far a removal should reach: this plan only, or every plan generated for the day. */
+export function RemoveDialog({
+  open,
+  onOpenChange,
+  itemName,
+  dateLabel,
+  onRemoveForDay,
+  onRemoveOnce,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  itemName: string;
+  dateLabel: string;
+  onRemoveForDay: () => void;
+  onRemoveOnce: () => void;
+}) {
+  const option =
+    "group flex w-full cursor-pointer items-start gap-3 rounded-2xl border p-4 text-left transition-all outline-none hover:-translate-y-px hover:shadow-md focus-visible:ring-3 active:translate-y-0";
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Remove {itemName}?</DialogTitle>
+          <DialogDescription>Choose whether new plans for {dateLabel} can still suggest it.</DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-3">
+          <button
+            type="button"
+            onClick={onRemoveForDay}
+            className={cn(
+              option,
+              "border-transparent bg-destructive text-white hover:bg-[color-mix(in_oklch,var(--destructive),black_15%)] focus-visible:ring-destructive/40",
+            )}
+          >
+            <CalendarX2 className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
+            <span className="grid gap-0.5">
+              <span className="font-semibold">Don&apos;t suggest it again for {dateLabel}</span>
+              <span className="text-sm text-white/85">Removes it now and leaves it out of every plan you generate for this day.</span>
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={onRemoveOnce}
+            className={cn(
+              option,
+              "border-foreground/10 bg-background text-foreground hover:border-foreground/25 hover:bg-muted focus-visible:ring-ring/50",
+            )}
+          >
+            <Trash2 className="mt-0.5 size-5 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground" aria-hidden="true" />
+            <span className="grid gap-0.5">
+              <span className="font-semibold">Remove from this plan only</span>
+              <span className="text-sm text-muted-foreground">New plans for this day may still include it.</span>
+            </span>
+          </button>
+        </div>
+        <DialogFooter>
+          <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
+            Cancel
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

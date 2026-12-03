@@ -1,6 +1,6 @@
 "use client";
 
-import { BookmarkCheck, ChevronDown, Columns3, Loader2, LockOpen, NotebookPen, Save, Shuffle, Sparkles, TriangleAlert } from "lucide-react";
+import { BookmarkCheck, ChevronDown, Columns3, Loader2, LockOpen, NotebookPen, Save, Shuffle, Sparkles, TriangleAlert, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -14,7 +14,7 @@ import { MEAL_PERIOD_LABELS } from "@/lib/menus/types";
 import { explainItems } from "@/lib/optimizer/coverage";
 import { hasMacroTargets, resolveMacroTargets, STRATEGIES, type MenuChoice, type PlanMeal, type PlanRequest, type PlanRequestInput, type PlanResult, type TargetSummary } from "@/lib/optimizer/types";
 import { MealCard } from "./meal-card";
-import { CompareDialog, DiffDialog, SaveDialog, type StrategyOption } from "./plan-dialogs";
+import { CompareDialog, DiffDialog, RemoveDialog, SaveDialog, type StrategyOption } from "./plan-dialogs";
 import { PlanInputs } from "./plan-inputs";
 import { ModelPanel, PlanTotals } from "./plan-panels";
 import {
@@ -28,17 +28,22 @@ import {
   keyOf,
   liveTotals,
   loadStoredSettings,
+  loadSkipped,
   lockedOf,
   orderMeals,
   selectionOf,
   servable,
+  skipExclusions,
+  skipKey,
   storeSettings,
+  storeSkipped,
   type DiarySummary,
   type Inputs,
   type OptimizerDefaults,
   type OptimizerUniversity,
   type PeriodAvailability,
   type SavedPlanView,
+  type SkippedFoods,
   type Working,
 } from "./shared";
 
@@ -108,6 +113,9 @@ export function OptimizerApp({
   const [diff, setDiff] = useState<{ title: string; description: string; before: Working; next: Working } | null>(null);
   const [compare, setCompare] = useState<{ options: StrategyOption[] | null } | null>(null);
   const [saveOpen, setSaveOpen] = useState(false);
+  /** Foods left out of every plan for a day ("don't suggest it again"), remembered like the settings. */
+  const [skipped, setSkipped] = useState<SkippedFoods>({});
+  const [removing, setRemoving] = useState<{ mealKey: string; foodId: string; name: string; date: string } | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const headingRef = useRef<HTMLHeadingElement>(null);
   const restored = useRef(Boolean(saved));
@@ -123,6 +131,15 @@ export function OptimizerApp({
   useEffect(() => {
     if (restored.current) storeSettings(inputs, !signedIn);
   }, [inputs, signedIn]);
+  const skipsLoaded = useRef(false);
+  useEffect(() => {
+    if (skipsLoaded.current) return;
+    skipsLoaded.current = true;
+    setSkipped(loadSkipped(!signedIn, today));
+  }, [signedIn, today]);
+  useEffect(() => {
+    if (skipsLoaded.current) storeSkipped(skipped, !signedIn);
+  }, [skipped, signedIn]);
 
   const lockedCount = working ? lockedOf(working.meals).length : 0;
   const itemCount = working ? working.meals.reduce((n, m) => n + m.items.length, 0) : 0;
@@ -176,6 +193,10 @@ export function OptimizerApp({
       maxServingsPerItem: inputs.maxServingsPerItem,
       noRepeats: inputs.noRepeats,
       locks,
+      excluded: skipExclusions(
+        meals.map((m) => m.key),
+        (skipped[skipKey(university.id, date)] ?? []).map((f) => f.foodId),
+      ),
     };
   }
 
@@ -226,6 +247,47 @@ export function OptimizerApp({
   const mapItem = (mealKey: string, foodId: string, f: (i: PlanMeal["items"][number]) => PlanMeal["items"][number]) => (meals: PlanMeal[]) =>
     meals.map((m) => (keyOf(m) === mealKey ? { ...m, items: m.items.map((i) => (i.foodId === foodId ? f(i) : i)) } : m));
   const labelOf = (m: PlanMeal) => m.label ?? MEAL_PERIOD_LABELS[m.period];
+
+  /** Removes the item being asked about; for the day, it's also left out of every later plan for that date. */
+  function removeItem(forDay: boolean) {
+    if (!working || !removing) return;
+    const prev = working;
+    const prevSkipped = skipped;
+    const { mealKey, foodId, name, date: day } = removing;
+    const meals = withWhy(
+      prev.meals.map((m) => (keyOf(m) === mealKey ? { ...m, items: m.items.filter((i) => i.foodId !== foodId) } : m)),
+      prev.result.targets,
+    );
+    let request = prev.request;
+    if (forDay) {
+      const k = skipKey(prev.request.universityId, day);
+      setSkipped((s) => ({ ...s, [k]: [...(s[k] ?? []).filter((f) => f.foodId !== foodId), { foodId, name }] }));
+      request = { ...request, excluded: skipExclusions(request.meals.map((m) => m.key), [foodId], request.excluded) };
+    }
+    setWorking({ ...prev, request, meals, edited: true, planId: null });
+    setRemoving(null);
+    const msg = forDay ? `Removed ${name}. It won't be suggested again for ${formatDate(day, "medium")}.` : `Removed ${name}`;
+    announce(msg);
+    toast(msg, {
+      action: {
+        label: "Undo",
+        onClick: () => {
+          setWorking(prev);
+          if (forDay) setSkipped(prevSkipped);
+        },
+      },
+    });
+  }
+
+  /** Lets a skipped food back into plans for the plan's date (also when the user adds it back by hand). */
+  function unskip(foodId: string) {
+    const w = working;
+    const day = w?.request.date ?? date;
+    const k = skipKey(w?.request.universityId ?? university.id, day);
+    if (!(skipped[k] ?? []).some((f) => f.foodId === foodId)) return;
+    setSkipped((s) => ({ ...s, [k]: (s[k] ?? []).filter((f) => f.foodId !== foodId) }));
+    if (w) setWorking((cur) => (cur ? { ...cur, request: { ...cur.request, excluded: cur.request.excluded.filter((e) => e.foodId !== foodId) } } : cur));
+  }
 
   function regenerateMeal(mealKey: string) {
     if (!working) return;
@@ -524,6 +586,27 @@ export function OptimizerApp({
               <p className="text-xs text-muted-foreground">
                 Lock items to keep them when re-planning. Items you resize, swap in or add are locked automatically.
               </p>
+              {(skipped[skipKey(working.request.universityId, working.request.date)] ?? []).length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                  <span className="text-muted-foreground">Not suggested for {formatDate(working.request.date, "medium")}:</span>
+                  {skipped[skipKey(working.request.universityId, working.request.date)].map((f) => (
+                    <span key={f.foodId} className="inline-flex h-6 items-center gap-1 rounded-full bg-destructive/10 pr-1 pl-2.5 font-medium text-destructive">
+                      {f.name}
+                      <button
+                        type="button"
+                        className="grid size-4 cursor-pointer place-items-center rounded-full hover:bg-destructive/20 focus-visible:ring-2 focus-visible:ring-destructive/40 focus-visible:outline-none"
+                        aria-label={`Allow ${f.name} in plans again`}
+                        onClick={() => {
+                          unskip(f.foodId);
+                          toast(`${f.name} can be suggested again`);
+                        }}
+                      >
+                        <X className="size-3" aria-hidden="true" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
             </Panel>
 
             {failed(working.result) && working.result.infeasibility && (
@@ -574,12 +657,11 @@ export function OptimizerApp({
                 handlers={{
                   onServings: (foodId, servings) => edit(mapItem(keyOf(meal), foodId, (i) => ({ ...i, servings, locked: true }))),
                   onToggleLock: (foodId) => edit(mapItem(keyOf(meal), foodId, (i) => ({ ...i, locked: !i.locked }))),
-                  onRemove: (foodId) => {
-                    const name = meal.items.find((i) => i.foodId === foodId)?.name ?? "Item";
-                    edit((meals) => meals.map((m) => (keyOf(m) === keyOf(meal) ? { ...m, items: m.items.filter((i) => i.foodId !== foodId) } : m)), `Removed ${name}`);
-                  },
+                  onRemove: (foodId) =>
+                    setRemoving({ mealKey: keyOf(meal), foodId, name: meal.items.find((i) => i.foodId === foodId)?.name ?? "this item", date: working.request.date }),
                   onReplaceAuto: (foodId) => replaceAuto(keyOf(meal), foodId),
-                  onReplaceManual: (foodId, choice: MenuChoice) =>
+                  onReplaceManual: (foodId, choice: MenuChoice) => {
+                    unskip(choice.foodId);
                     edit(
                       (meals) =>
                         meals.map((m) =>
@@ -588,8 +670,10 @@ export function OptimizerApp({
                             : m,
                         ),
                       `Swapped in ${choice.name}`,
-                    ),
-                  onAdd: (choice: MenuChoice) =>
+                    );
+                  },
+                  onAdd: (choice: MenuChoice) => {
+                    unskip(choice.foodId);
                     edit(
                       (meals) =>
                         meals.map((m) =>
@@ -605,7 +689,8 @@ export function OptimizerApp({
                             : m,
                         ),
                       `Added ${choice.name}`,
-                    ),
+                    );
+                  },
                   onRegenerate: () => regenerateMeal(keyOf(meal)),
                   onReplanFromHere: () => replan(keyOf(meal)),
                 }}
@@ -651,6 +736,16 @@ export function OptimizerApp({
           options={compare.options}
           showCalories={showCalories}
           onUse={applyOption}
+        />
+      )}
+      {removing && (
+        <RemoveDialog
+          open
+          onOpenChange={(o) => !o && setRemoving(null)}
+          itemName={removing.name}
+          dateLabel={formatDate(removing.date, "long")}
+          onRemoveForDay={() => removeItem(true)}
+          onRemoveOnce={() => removeItem(false)}
         />
       )}
       {saveOpen && working && (

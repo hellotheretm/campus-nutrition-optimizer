@@ -378,3 +378,46 @@ export function initialInputs(defaults: OptimizerDefaults, availability: PeriodA
     focus: [],
   };
 }
+
+/** Foods the user chose to leave out of every plan for one day, kept by "university:date". */
+export type SkippedFoods = Record<string, { foodId: string; name: string }[]>;
+
+const SKIPPED_KEY = "cno:optimizer:skipped:v1";
+const skippedSchema = z.record(z.string().max(300), z.array(z.object({ foodId: z.string().min(1).max(100), name: z.string().max(200) })).max(100));
+
+export const skipKey = (universityId: string, date: string) => `${universityId}:${date}`;
+
+/** Remembered day skips (same storage as settings); days before `today` are dropped. */
+export function loadSkipped(persistent: boolean, today: string): SkippedFoods {
+  try {
+    const raw = storage(persistent)?.getItem(SKIPPED_KEY);
+    if (!raw) return {};
+    const parsed = skippedSchema.safeParse(JSON.parse(raw));
+    if (!parsed.success) return {};
+    return Object.fromEntries(Object.entries(parsed.data).filter(([k]) => k.slice(k.lastIndexOf(":") + 1) >= today));
+  } catch {
+    return {};
+  }
+}
+
+export function storeSkipped(skipped: SkippedFoods, persistent: boolean): void {
+  try {
+    const kept = Object.fromEntries(Object.entries(skipped).filter(([, list]) => list.length));
+    storage(persistent)?.setItem(SKIPPED_KEY, JSON.stringify(kept));
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Exclusions that keep the skipped foods out of every listed meal, merged with existing ones (deduplicated, capped). */
+export function skipExclusions(mealKeys: string[], foodIds: string[], existing: { meal: string; foodId: string }[] = []): { meal: string; foodId: string }[] {
+  const seen = new Set<string>();
+  return [...existing, ...mealKeys.flatMap((meal) => foodIds.map((foodId) => ({ meal, foodId })))]
+    .filter((e) => {
+      const k = `${e.meal}:${e.foodId}`;
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    })
+    .slice(0, 300);
+}
